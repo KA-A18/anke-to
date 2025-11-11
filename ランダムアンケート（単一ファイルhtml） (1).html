@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ランダムアンケート</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif;margin:0;padding:20px;background:#f6f7fb;color:#111}
+    .card{background:#fff;border-radius:10px;box-shadow:0 6px 20px rgba(20,30,70,0.08);padding:20px;max-width:720px;margin:24px auto;text-align:center}
+    h1{margin:0 0 12px;font-size:22px}
+    .question{margin:14px 0;text-align:left}
+    label{display:block;margin:6px 0}
+    .btn{display:inline-block;padding:10px 18px;border-radius:8px;background:#111;color:#fff;text-decoration:none;border:none;cursor:pointer;font-size:16px}
+    .muted{color:#666;font-size:13px}
+    .footer{max-width:720px;margin:10px auto;text-align:center;color:#666}
+  </style>
+</head>
+<body>
+  <div class="card" id="welcome">
+    <h1>アンケートページへようこそ</h1>
+    <p>「アンケートに回答する」ボタンを押すと、<br>ランダムに1つのアンケートへ移動します。</p>
+    <button class="btn" id="startBtn">アンケートに回答する</button>
+  </div>
+
+  <div class="card" id="surveyContainer" style="display:none">
+    <h1 id="title"></h1>
+    <div id="desc" class="muted"></div>
+    <div id="survey"></div>
+    <div style="margin-top:20px">
+      <button class="btn" id="submitBtn">送信</button>
+    </div>
+  </div>
+
+  <div class="footer">※このファイルを保存してブラウザで開けば動作します。</div>
+
+<script>
+const SURVEYS = [
+  { id: 's1', title: '学校の授業についてのアンケート', desc: '授業の受け方について教えてください。', questions: [
+      {key:'grade', type:'select', label:'学年を選んでください', options:['1年','2年','3年','その他']},
+      {key:'study_time', type:'radio', label:'一日の勉強時間は？', options:['30分未満','30分〜1時間','1〜2時間','2時間以上']},
+      {key:'comments', type:'text', label:'授業で改善してほしい点（任意）'}
+    ]
+  },
+  { id: 's2', title: '製品満足度調査', desc: '最近購入した製品について教えてください。', questions: [
+      {key:'product', type:'text', label:'購入した製品名'},
+      {key:'rating', type:'radio', label:'満足度を教えてください', options:['5','4','3','2','1']},
+      {key:'recommend', type:'select', label:'友人に勧めますか？', options:['はい','いいえ','わからない']}
+    ]
+  },
+  { id: 's3', title: 'イベント参加意向アンケート', desc: '次回イベントについての意向を教えてください。', questions: [
+      {key:'attend', type:'radio', label:'参加しますか？', options:['参加する','検討する','参加しない']},
+      {key:'why', type:'text', label:'参加/不参加の理由（任意）'},
+      {key:'topics', type:'checkbox', label:'興味のあるトピック', options:['ワークショップ','講演','ネットワーキング','展示']}
+    ]
+  }
+];
+
+const SUBMIT_URL = '';
+
+function pickRandomSurvey(){
+  return SURVEYS[Math.floor(Math.random()*SURVEYS.length)];
+}
+
+function renderSurvey(survey){
+  const container = document.getElementById('survey');
+  document.getElementById('title').textContent = survey.title;
+  document.getElementById('desc').textContent = survey.desc || '';
+  container.innerHTML = '';
+
+  const form = document.createElement('form');
+  form.id = 'surveyForm';
+
+  survey.questions.forEach(q=>{
+    const div = document.createElement('div');
+    div.className = 'question';
+    const label = document.createElement('label');
+    label.textContent = q.label;
+    div.appendChild(label);
+
+    if(q.type === 'text'){
+      const input = document.createElement('input');
+      input.type = 'text'; input.name = q.key; input.style.width='100%';
+      div.appendChild(input);
+    } else if(q.type === 'select'){
+      const sel = document.createElement('select'); sel.name=q.key;
+      q.options.forEach(opt=>{ const o=document.createElement('option'); o.value=opt; o.textContent=opt; sel.appendChild(o); });
+      div.appendChild(sel);
+    } else if(q.type === 'radio'){
+      q.options.forEach((opt,i)=>{
+        const id=`${survey.id}-${q.key}-${i}`;
+        const inp=document.createElement('input'); inp.type='radio'; inp.name=q.key; inp.value=opt; inp.id=id;
+        const lab=document.createElement('label'); lab.htmlFor=id; lab.textContent=opt;
+        div.appendChild(inp); div.appendChild(lab);
+      });
+    } else if(q.type === 'checkbox'){
+      q.options.forEach((opt,i)=>{
+        const id=`${survey.id}-${q.key}-${i}`;
+        const inp=document.createElement('input'); inp.type='checkbox'; inp.name=q.key; inp.value=opt; inp.id=id;
+        const lab=document.createElement('label'); lab.htmlFor=id; lab.textContent=opt;
+        div.appendChild(inp); div.appendChild(lab);
+      });
+    }
+    form.appendChild(div);
+  });
+
+  container.appendChild(form);
+}
+
+function collectAnswers(survey){
+  const form=document.getElementById('surveyForm');
+  const data={surveyId:survey.id,timestamp:new Date().toISOString(),answers:{}};
+  survey.questions.forEach(q=>{
+    if(q.type==='checkbox'){
+      const vals=Array.from(form.querySelectorAll(`input[name="${q.key}"]:checked`)).map(i=>i.value);
+      data.answers[q.key]=vals;
+    } else if(q.type==='radio'){
+      const sel=form.querySelector(`input[name="${q.key}"]:checked`);
+      data.answers[q.key]=sel?sel.value:null;
+    } else {
+      const inp=form.querySelector(`[name="${q.key}"]`);
+      data.answers[q.key]=inp?inp.value:null;
+    }
+  });
+  return data;
+}
+
+function submitAnswers(data){
+  // 回答済みフラグを保存
+  localStorage.setItem('answeredSurvey','true');
+
+  if(!SUBMIT_URL){
+    alert('回答を受け取りました！\n\n'+JSON.stringify(data,null,2));
+    return Promise.resolve({ok:true});
+  }
+  return fetch(SUBMIT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
+}
+
+function checkAnswered(){
+  return localStorage.getItem('answeredSurvey')==='true';
+}
+
+let currentSurvey=null;
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  if(checkAnswered()){
+    alert('すでにアンケートに回答済みです。');
+    return;
+  }
+  document.getElementById('welcome').style.display='none';
+  document.getElementById('surveyContainer').style.display='block';
+  currentSurvey=pickRandomSurvey();
+  renderSurvey(currentSurvey);
+});
+
+document.getElementById('submitBtn').addEventListener('click', async ()=>{
+  if(checkAnswered()){
+    alert('すでにアンケートに回答済みです。');
+    return;
+  }
+  const data=collectAnswers(currentSurvey);
+  try{
+    await submitAnswers(data);
+    alert('ありがとうございました！');
+  }catch(err){
+    alert('送信エラー: '+err);
+  }
+});
+</script>
+</body>
+</html>
